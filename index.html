@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Dante vs Raymundo</title>
+  <style>
+    :root { --amber:#ffb52b; --cyan:#61d7d1; --red:#ff4d55; --ink:#071018; }
+    * { box-sizing:border-box; }
+    body { margin:0; overflow:hidden; background:#05090d; font-family:Arial,Helvetica,sans-serif; color:white; user-select:none; }
+    canvas { display:block; width:100vw; height:100vh; }
+    #hud { position:fixed; inset:0; pointer-events:none; }
+    #topbar { position:absolute; top:18px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:18px; }
+    .score { min-width:92px; text-align:center; background:rgba(7,16,24,.86); border:1px solid rgba(255,255,255,.12); border-radius:4px; padding:8px 10px; text-shadow:0 2px 2px #000; }
+    .score b { display:block; font-size:23px; line-height:20px; }
+    .score span { font-size:10px; letter-spacing:2px; color:#aebbc3; }
+    #timer { width:66px; height:66px; border-radius:50%; background:rgba(7,16,24,.92); border:2px solid rgba(255,255,255,.18); display:grid; place-items:center; font-size:20px; font-weight:800; }
+    #nameplate { position:absolute; left:38px; bottom:28px; display:flex; gap:10px; align-items:flex-end; }
+    #portrait { width:68px; height:68px; border:2px solid #6ed5d0; background:linear-gradient(135deg,#bcd0cc,#5f7776); border-radius:8px 8px 2px 2px; position:relative; overflow:hidden; }
+    #portrait:before { content:""; position:absolute; width:38px; height:46px; border-radius:50% 50% 42% 42%; background:#e8b38b; left:15px; top:17px; box-shadow:0 -11px 0 #755139; }
+    #portrait:after { content:""; position:absolute; width:48px; height:22px; background:#244759; left:10px; bottom:-9px; border-radius:50% 50% 0 0; }
+    .stats { padding-bottom:5px; }
+    .stats h2 { margin:0 0 5px; font-size:15px; letter-spacing:2px; color:#d8fffb; }
+    .bar { width:210px; height:11px; background:rgba(0,0,0,.6); border:1px solid rgba(255,255,255,.2); transform:skewX(-8deg); }
+    .bar i { display:block; height:100%; width:100%; background:linear-gradient(90deg,#46b9ad,#82dcd1); transition:.2s; }
+    #ammo { position:absolute; right:38px; bottom:28px; display:flex; align-items:end; gap:14px; text-align:right; }
+    #ammo strong { display:block; font-size:35px; line-height:30px; }
+    #ammo span { color:#aebbc3; font-size:12px; letter-spacing:2px; }
+    #gunicon { width:76px; height:28px; background:linear-gradient(170deg,#d8e0df 0 55%,#20282c 56%); clip-path:polygon(0 25%,55% 25%,55% 0,70% 0,70% 28%,100% 28%,100% 52%,62% 52%,57% 100%,42% 100%,45% 52%,0 52%); transform:rotate(-4deg); }
+    #crosshair { position:absolute; left:50%; top:50%; width:26px; height:26px; transform:translate(-50%,-50%); }
+    #crosshair:before,#crosshair:after { content:""; position:absolute; background:rgba(255,255,255,.9); box-shadow:0 0 2px #000; }
+    #crosshair:before { width:2px; height:26px; left:12px; }
+    #crosshair:after { height:2px; width:26px; top:12px; }
+    #hitmarker { opacity:0; position:absolute; left:50%; top:50%; width:28px; height:28px; transform:translate(-50%,-50%) rotate(45deg); transition:.08s; }
+    #hitmarker:before,#hitmarker:after { content:""; position:absolute; inset:4px; border:3px solid #fff; border-left-color:transparent; border-bottom-color:transparent; }
+    #hitmarker:after { transform:rotate(180deg); }
+    #message { position:absolute; left:50%; top:28%; transform:translateX(-50%); text-align:center; letter-spacing:4px; text-shadow:0 3px 12px #000; }
+    #message h1 { margin:0; font-size:34px; }
+    #message p { margin:8px 0; color:#ffcf67; font-size:13px; }
+    #controls { position:absolute; right:38px; top:22px; font-size:10px; color:#9eabb1; text-align:right; line-height:18px; }
+    #controls b { color:white; }
+    #damage { position:absolute; inset:0; box-shadow:inset 0 0 0 rgba(255,0,0,0); transition:.15s; }
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="hud">
+    <div id="topbar">
+      <div class="score"><b id="dscore">0</b><span>DANTE</span></div>
+      <div id="timer">1:20</div>
+      <div class="score"><b id="rscore">0</b><span>RAYMUNDO</span></div>
+    </div>
+    <div id="controls"><b>WASD</b> MOVER · <b>CLICK</b> DISPARAR<br><b>R</b> RECARGAR · <b>SHIFT</b> CORRER</div>
+    <div id="crosshair"></div><div id="hitmarker"></div>
+    <div id="damage"></div>
+    <div id="nameplate"><div id="portrait"></div><div class="stats"><h2>DANTE <small>8 AÑOS</small></h2><div class="bar"><i id="hpbar"></i></div></div></div>
+    <div id="ammo"><div><strong id="ammoText">12 / 36</strong><span>PISTOLA · 9MM</span></div><div id="gunicon"></div></div>
+    <div id="message"><h1 id="msgTitle">RONDA 1</h1><p id="msgSub">DEFENSA TU PUNTOS</p></div>
+  </div>
+<script>
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+let W,H,DPR=1;
+function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*DPR;canvas.height=H*DPR;canvas.style.width=W+'px';canvas.style.height=H+'px';ctx.setTransform(DPR,0,0,DPR,0,0)}addEventListener('resize',resize);resize();
+const mouse={x:W/2,y:H/2};
+addEventListener('mousemove',e=>{mouse.x=e.clientX;mouse.y=e.clientY});
+const keys={};addEventListener('keydown',e=>{keys[e.key.toLower()] = true;if(e.key.toLower()==='r')reload()});addEventListener('keyup',e=>keys[e.key.toLower()] = false);
+let dante={x:W*.34,y:H*.72,hp:100,angle:-.15,score:0,fire:0,ammo:12,reserve:36,reloading:false}, ray={x:W*.73,y:H*.66,hp:100,angle:Math.PI,score:0,hit:0,fire:0}, round=1,time=80,last=performance.now(),shots=[],particles=[],running=true;
+function reload(){if(dante.reloading||dante.ammo===12||dante.reserve<=0)return;dante.reloading=true;document.getElementById('ammoText').textContent='RECARGANDO';setTimeout(()=>{let n=Math.min(12-dante.ammo,dante.reserve);dante.ammo+=n;dante.reserve-=n;dante.reloading=false;updAmmo()},1250)}
+function updAmmo(){document.getElementById('ammoText').textContent=dante.ammo+' / '+dante.reserve;document.getElementById('hpbar').style.width=dante.hp+'%'}
+function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
+function shoot(e){if(!running||dante.reloading||dante.ammo<=0)return;if(dante.fire>0)return;dante.ammo--;dante.fire=.12;updAmmo();shots.push({x:dante.x,y:dante.y,tx:e.clientX,ty:e.clientY,life:.5,enemy:false});
+  let dx=e.clientX-ray.x,dy=e.clientY-ray.y;if(Math.abs(dx)<42&&Math.abs(dy)<78&&dante.ammo>=0){hitRay(34)}
+}
+canvas.addEventListener('mousedown',shoot);
+function hitRay(v){ray.hp-=v;ray.hit=.25;document.getElementById('hitmarker').style.opacity=1;setTimeout(()=>document.getElementById('hitmarker').style.opacity=0,80);particles.push({x:ray.x,y:ray.y-50,c:'#fff',n:8});if(ray.hp<=0)endRound(true)}
+function endRound(win){if(!running)return;running=false;if(win)dante.score++;else ray.score++;document.getElementById('dscore').textContent=dante.score;document.getElementById('rscore').textContent=ray.score;document.getElementById('msgTitle').textContent=win?'DANTE GANA':'RAYMUNDO GANA';document.getElementById('msgSub').textContent='NUEVA RONDA EN 3 SEGUNDOS';setTimeout(nextRound,3000)}
+function nextRound(){round++;dante.hp=ray.hp=100;dante.x=W*.34;dante.y=H*.72;ray.x=W*.73;ray.y=H*.66;dante.ammo=12;dante.reserve=36;time=80;running=true;updAmmo();document.getElementById('msgTitle').textContent='RONDA '+round;document.getElementById('msgSub').textContent='PREPARADO';setTimeout(()=>document.getElementById('message').style.opacity=0,1400)}
+function character(c,enemy){ctx.save();ctx.translate(c.x,c.y);ctx.scale(enemy?.75:1,enemy?.75:1);ctx.rotate(enemy?.-0.04:0);
+  ctx.fillStyle='rgba(0,0,0,.22)';ctx.beginPath();ctx.ellipse(0,57,46,13,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle=enemy?'#17191c':'#244b61';ctx.beginPath();ctx.moveTo(-28,-10);ctx.quadraticCurveTo(-25,-55,0,-62);ctx.quadraticCurveTo(28,-52,30,-8);ctx.lineTo(20,44);ctx.lineTo(-20,44);ctx.closePath();ctx.fill();
+  ctx.fillStyle=enemy?'#555d63':'#e8b38b';ctx.beginPath();ctx.arc(0,-61,25,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle=enemy?'#10151a':'#755139';ctx.beginPath();ctx.arc(0,-68,25,Math.PI,Math.PI*2);ctx.lineTo(25,-62);ctx.quadraticCurveTo(5,-78,-25,-61);ctx.fill();
+  ctx.fillStyle='#f1c4a5';ctx.beginPath();ctx.ellipse(enemy?18:-18,-62,4,6,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#191d20';ctx.beginPath();ctx.arc(enemy?8:-8,-63,2.4,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle=enemy?'#263642':'#1a3546';ctx.fillRect(-23,-6,46,32);ctx.fillStyle='#d7c0a1';ctx.fillRect(-20,-2,40,5);
+  ctx.fillStyle='#1d2427';ctx.fillRect(-24,41,17,52);ctx.fillRect(7,41,17,52);
+  ctx.fillStyle='#101315';ctx.fillRect(-27,86,23,9);ctx.fillRect(4,86,24,9);
+  ctx.strokeStyle=enemy?'#b9c0c1':'#d29a72';ctx.lineWidth=10;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-27,-22);ctx.lineTo(-43,20);ctx.moveTo(27,-22);ctx.lineTo(43,12);ctx.stroke();
+  ctx.fillStyle='#20272a';ctx.fillRect(enemy?35:-15,-2,54,12);ctx.fillStyle='#111';ctx.fillRect(enemy?82:-18,2,10,13);
+  ctx.restore();}
+function drawWorld(){
+  let sky=ctx.createLinearGradient(0,0,0,H*.72);sky.addColorStop(0,'#8daab1');sky.addColorStop(.55,'#c8b899');sky.addColorStop(1,'#7d765f');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='#6f7d76';ctx.beginPath();ctx.moveTo(0,H*.44);for(let x=0;x<W;x+=90){ctx.lineTo(x,H*.38-Math.sin(x*.013)*30)}ctx.lineTo(W,H*.48);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#343d3c';ctx.fillRect(0,H*.42,W,H*.58);
+  ctx.fillStyle='#736f60';ctx.fillRect(0,H*.55,W,H*.45);
+  ctx.strokeStyle='rgba(35,42,39,.32)';ctx.lineWidth=2;for(let y=H*.55;y<H;y+=68){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke()}for(let x=-W;x<W*2;x+=110){ctx.beginPath();ctx.moveTo(W*.5,H*.55);ctx.lineTo(x,H);ctx.stroke()}
+  ctx.fillStyle='#252d2c';ctx.fillRect(0,H*.48,W*.22,18);ctx.fillRect(W*.78,H*.48,W*.22,18);
+  ctx.fillStyle='#a9a58f';ctx.fillRect(W*.18,H*.48,24,H*.16);ctx.fillRect(W*.79,H*.48,24,H*.16);
+  ctx.fillStyle='#3b4644';ctx.fillRect(W*.43,H*.28,150,H*.27);ctx.fillStyle='#252d2c';ctx.fillRect(W*.43,H*.28,150,18);ctx.fillStyle='#a5b2a8';for(let i=0;i<3;i++)ctx.fillRect(W*.43+25+i*42,H*.38,24,48);
+  ctx.fillStyle='#202725';ctx.fillRect(W*.04,H*.34,30,H*.21);ctx.fillRect(W*.91,H*.34,30,H*.21);
+  ctx.fillStyle='#d7b34f';ctx.fillRect(W*.48,H*.57,W*.12,8);ctx.fillStyle='#252a29';ctx.fillRect(W*.50,H*.59,W*.08,5);
+}
+function loop(now){let dt=Math.min((now-last)/1000,.03);last=now;if(running){
+  let speed=(keys.shift?250:150)*dt;if(keys.w)dante.y-=speed;if(keys.s)dante.y+=speed;if(keys.a)dante.x-=speed;if(keys.d)dante.x+=speed;dante.x=Math.max(35,Math.min(W-35,dante.x));dante.y=Math.max(H*.58,Math.min(H*.84,dante.y));
+  let dx=dante.x-ray.x,dy=dante.y-ray.y,dist2=Math.hypot(dx,dy);ray.x+=(-dx/dist2)*48*dt*.25;ray.y+=(-dy/dist2)*25*dt*.25;
+  ray.fire-=dt;if(ray.fire<=0&&dist2<480){ray.fire=1.1+Math.random()*1.1;shots.push({x:ray.x,y:ray.y,tx:dante.x+(Math.random()-5)*30,ty:dante.y+(Math.random()-5)*20,life:.45,enemy:true});if(Math.random()<.38){dante.hp-=11;updAmmo();document.getElementById('damage').style.boxShadow='inset 0 0 90px rgba(255,0,0,.48)';setTimeout(()=>document.getElementById('damage').style.boxShadow='inset 0 0 0 rgba(255,0,0,0)',120);if(dante.hp<=0)endRound(false)}}
+  dante.fire-=dt;ray.hit-=dt;time-=dt;if(time<=0)endRound(dante.hp>=ray.hp);document.getElementById('timer').textContent=Math.ceil(time/60)+':'+String(Math.ceil(time%60)).padStart(2,'0');
+ }
+ drawWorld();character(ray,true);character(dante,false);
+ ctx.save();ctx.lineCap='round';for(let s of shots){ctx.strokeStyle=s.enemy?'#ff9d3e':'#ffeaa3';ctx.lineWidth=3;ctx.globalAlpha=Math.max(0,s.life*2);ctx.beginPath();ctx.moveTo(s.x,s.y-20);ctx.lineTo(s.tx,s.ty);ctx.stroke();s.life-=dt}ctx.restore();shots=shots.filter(s=>s.life>0);
+ requestAnimationFrame(loop)}requestAnimationFrame(loop);
+</script>
+</body>
+</html>
